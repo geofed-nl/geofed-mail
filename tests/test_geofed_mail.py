@@ -97,6 +97,7 @@ class Generate(unittest.TestCase):
         self.assertIn("<strong>Wat we zien</strong>", page)
         self.assertIn("<td>192.0.2.10", page.replace("<code>", ""))
         self.assertIn("<pre", page)
+        self.assertIn('<html lang="nl">', page)  # not overwritten by the code block before it
 
     def test_list_and_unknown_site(self) -> None:
         _, out, _ = run("list", "--node", NODE, "--errors")
