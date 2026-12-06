@@ -4,6 +4,7 @@
     python geofed_mail.py list --node https://vught.noord-brabant.geofed.nl [--errors]
     python geofed_mail.py bedankt-website --node https://... --site kaatjejansvught.nl
     python geofed_mail.py gemeente-geblokkeerd --node https://... --site vught.nl --eml vught.eml
+    python geofed_mail.py <template> --lang en ...     (templates/<lang>/; default nl)
 
 The node's public pages give the values: the owner and the crawler's User-Agent (/settings),
 the region's name (/region) and the website: its name, type and why a crawl failed
@@ -32,8 +33,7 @@ USER_AGENT = "geofed-mail/0.1"
 DELAY_S = "1"  # the crawler's default pause between two requests to one website
 # website types whose news and agenda the crawler follows (geofed/sitetypes.py: focus)
 NEWS_TYPES = {"overheid", "vereniging", "nieuws", "evenementen"}
-MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus",
-          "september", "oktober", "november", "december"]
+DEFAULT_LANG = "nl"
 NO = {"", "0", "nee", "no", "false", "onwaar"}
 
 Fetch = Callable[[str], Any]
@@ -54,22 +54,39 @@ def host_of(url: str) -> str:
     return host.removeprefix("www.")
 
 
-def dutch_date(ts: float | None) -> str | None:
+# ---------------------------------------------------------------- languages
+
+def languages() -> list[str]:
+    """Every folder under templates/ with a lang.json: nl, en, ..."""
+    return sorted(p.parent.name for p in TEMPLATES.glob("*/lang.json"))
+
+
+def lang_of(code: str) -> dict[str, Any]:
+    """The words the script itself puts in a mail, in that language (templates/<code>/lang.json)."""
+    words: dict[str, Any] = json.loads((TEMPLATES / code / "lang.json").read_text(encoding="utf-8"))
+    return words
+
+
+def templates(code: str) -> list[str]:
+    return sorted(p.stem for p in (TEMPLATES / code).glob("*.md"))
+
+
+def local_date(ts: float | None, lang: dict[str, Any]) -> str | None:
     if not ts:
         return None
     d = dt.datetime.fromtimestamp(ts)
-    return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+    return str(lang["date"]).format(day=d.day, month=lang["months"][d.month - 1], year=d.year)
 
 
-def observed_of(error: str | None) -> str | None:
+def observed_of(error: str | None, lang: dict[str, Any]) -> str | None:
     """What the crawler got, in the words of the blocked-site mail, from the node's message."""
     if not error:
         return None
     code = re.search(r"HTTP (\d{3})", error)
     if "Cloudflare" in error:
-        return "een beveiligingscontrole van Cloudflare" + (f", HTTP {code.group(1)}" if code else "")
+        return lang["cloudflare"] + (f", HTTP {code.group(1)}" if code else "")
     if code:
-        return f"HTTP {code.group(1)}" + (", ook voor robots.txt" if "robots.txt" in error else "")
+        return f"HTTP {code.group(1)}" + (lang["robots_too"] if "robots.txt" in error else "")
     return None
 
 
@@ -113,19 +130,19 @@ def find_site(sites: list[dict[str, Any]], wanted: str) -> dict[str, Any] | None
     return None
 
 
-def site_values(s: dict[str, Any], node: str) -> dict[str, Any]:
+def site_values(s: dict[str, Any], node: str, lang: dict[str, Any]) -> dict[str, Any]:
     name = s.get("name") or host_of(s.get("url") or s.get("host") or "")
     error = s.get("error")
     code = re.search(r"HTTP \d{3}", error or "")
     return {
         "site_name": name,
         "site_url": s.get("url"),
-        "recipient": f"beheerder van {name}",
+        "recipient": str(lang["recipient"]).format(name=name),
         "search_link": f"{node.rstrip('/')}/?q={urllib.parse.quote(name)}",
         "has_news": bool(set(s.get("types") or []) & NEWS_TYPES),
-        "last_crawl": dutch_date(s.get("last_crawl")),
+        "last_crawl": local_date(s.get("last_crawl"), lang),
         "error": error,
-        "observed": observed_of(error),
+        "observed": observed_of(error, lang),
         # refused on the pages but not on robots.txt: that file was read and forbids nothing
         "robots_readable": bool(code) and "robots.txt" not in (error or ""),
     }
@@ -139,7 +156,7 @@ def sites_of(node: str, node_id: str, fetch: Fetch = fetch_json) -> list[dict[st
 # ---------------------------------------------------------------- the template
 
 def parse_template(text: str) -> tuple[dict[str, str], str]:
-    """The front matter (onderwerp: ...) and the body."""
+    """The front matter (subject: ...) and the body."""
     meta: dict[str, str] = {}
     if text.startswith("---\n"):
         head, _, text = text[4:].partition("\n---\n")
@@ -170,11 +187,11 @@ def fill(text: str, values: dict[str, Any], missing: set[str]) -> str:
     return re.sub(r"\{\{ *(\w+) *\}\}(\.?)", value, text)
 
 
-def render(name: str, values: dict[str, Any]) -> tuple[str, str, set[str]]:
+def render(name: str, values: dict[str, Any], code: str = DEFAULT_LANG) -> tuple[str, str, set[str]]:
     """Subject, body (Markdown) and the values that were missing."""
-    meta, body = parse_template((TEMPLATES / f"{name}.md").read_text(encoding="utf-8"))
+    meta, body = parse_template((TEMPLATES / code / f"{name}.md").read_text(encoding="utf-8"))
     missing: set[str] = set()
-    return fill(meta.get("onderwerp", ""), values, missing), fill(body, values, missing).strip() + "\n", missing
+    return fill(meta.get("subject", ""), values, missing), fill(body, values, missing).strip() + "\n", missing
 
 
 # ---------------------------------------------------------------- Markdown to mail
@@ -260,7 +277,7 @@ def html_inline(s: str) -> str:
     return INLINE.sub(one, html.escape(s, quote=False))
 
 
-def to_html(md: str) -> str:
+def to_html(md: str, code: str = DEFAULT_LANG) -> str:
     out: list[str] = []
     for lines in blocks(md):
         k = kind(lines)
@@ -281,10 +298,11 @@ def to_html(md: str) -> str:
             style = ' style="margin-left:1.5em"' if lines[0].startswith("  ") else ""
             out.append(f"<p{style}>" + "<br>\n".join(html_inline(line.strip()) for line in lines) + "</p>")
     body = "\n".join(out)
-    return f'<!DOCTYPE html>\n<html lang="nl"><body style="font-family:sans-serif;line-height:1.5">\n{body}\n</body></html>\n'
+    return f'<!DOCTYPE html>\n<html lang="{code}"><body style="font-family:sans-serif;line-height:1.5">\n{body}\n</body></html>\n'
 
 
-def eml(subject: str, md: str, to: str | None, sender: tuple[str | None, str | None]) -> bytes:
+def eml(subject: str, md: str, to: str | None, sender: tuple[str | None, str | None],
+        code: str = DEFAULT_LANG) -> bytes:
     """A draft: mail programs open it to check, change and send (X-Unsent for Outlook)."""
     msg = EmailMessage()
     msg["Subject"] = subject
@@ -295,15 +313,12 @@ def eml(subject: str, md: str, to: str | None, sender: tuple[str | None, str | N
         msg["From"] = formataddr((name or "", address))
     msg["X-Unsent"] = "1"
     msg.set_content(to_text(md))
-    msg.add_alternative(to_html(md), subtype="html")
+    msg["Content-Language"] = code
+    msg.add_alternative(to_html(md, code), subtype="html")
     return bytes(msg)
 
 
 # ---------------------------------------------------------------- command line
-
-def templates() -> list[str]:
-    return sorted(p.stem for p in TEMPLATES.glob("*.md"))
-
 
 def overrides(pairs: list[str]) -> dict[str, str]:
     out: dict[str, str] = {}
@@ -317,7 +332,8 @@ def overrides(pairs: list[str]) -> dict[str, str]:
 
 def main(argv: list[str] | None = None, fetch: Fetch = fetch_json) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
-    ap.add_argument("template", help="list, or a template: " + ", ".join(templates()))
+    ap.add_argument("template", help=f"list, or a template ({DEFAULT_LANG}: {', '.join(templates(DEFAULT_LANG))})")
+    ap.add_argument("--lang", default=DEFAULT_LANG, choices=languages(), help=f"the mail's language (default {DEFAULT_LANG})")
     ap.add_argument("--node", required=True, help="the crawl node's address, e.g. https://vught.noord-brabant.geofed.nl")
     ap.add_argument("--site", help="the website the mail is about (its address, with or without www.)")
     ap.add_argument("--to", help="the recipient's e-mail address (in the .eml)")
@@ -338,26 +354,27 @@ def main(argv: list[str] | None = None, fetch: Fetch = fetch_json) -> int:
             print(f"{s.get('host', '')}\t{s.get('state', '')}\t{s.get('doc_count', 0)} pagina's\t"
                   f"{','.join(s.get('types') or [])}\t{(s.get('error') or '')[:100]}")
         return 0
-    if a.template not in templates():
-        ap.error(f"no template {a.template!r}; there are: {', '.join(templates())}")
+    lang = lang_of(a.lang)
+    if a.template not in templates(a.lang):
+        ap.error(f"no template {a.template!r} in {a.lang}; there are: {', '.join(templates(a.lang))}")
     if a.site:
         s = find_site(sites, a.site)
         if s is None:
             ap.error(f"{a.site} is not on the crawl list of {a.node} (see: list)")
-        values.update(site_values(s, a.node))
+        values.update(site_values(s, a.node, lang))
     values.update(overrides(a.set))
     if a.values:
         print(json.dumps(values, indent=2, ensure_ascii=False))
         return 0
 
-    subject, md, missing = render(a.template, values)
+    subject, md, missing = render(a.template, values, a.lang)
     if a.eml:
-        Path(a.eml).write_bytes(eml(subject, md, a.to, (values.get("owner_name"), values.get("owner_email"))))
+        Path(a.eml).write_bytes(eml(subject, md, a.to, (values.get("owner_name"), values.get("owner_email")), a.lang))
         print(f"{a.eml} written", file=sys.stderr)
     elif a.html:
-        print(to_html(md), end="")
+        print(to_html(md, a.lang), end="")
     else:
-        print(f"Onderwerp: {subject}\n\n{to_text(md)}", end="")
+        print(f"{lang['subject']}: {subject}\n\n{to_text(md)}", end="")
     if missing:
         print("still to fill in (with --set key=value): " + ", ".join(sorted(missing)), file=sys.stderr)
         return 2

@@ -1,0 +1,10 @@
+{
+  "name": "Nederlands",
+  "subject": "Onderwerp",
+  "recipient": "beheerder van {name}",
+  "months": ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus",
+             "september", "oktober", "november", "december"],
+  "date": "{day} {month} {year}",
+  "cloudflare": "een beveiligingscontrole van Cloudflare",
+  "robots_too": ", ook voor robots.txt"
+}

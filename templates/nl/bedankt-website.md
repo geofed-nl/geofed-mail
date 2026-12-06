@@ -1,5 +1,5 @@
 ---
-onderwerp: {{ site_name }} is nu vindbaar in de lokale zoekmachine voor {{ municipality }}
+subject: {{ site_name }} is nu vindbaar in de lokale zoekmachine voor {{ municipality }}
 ---
 Beste {{ recipient }},
 

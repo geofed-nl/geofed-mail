@@ -1,6 +1,8 @@
 """The generator against a made-up node: no network. Run with: python -m unittest"""
 import email
 import io
+import json
+import shutil
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -101,6 +103,43 @@ class Generate(unittest.TestCase):
         self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["www.vught.example", "bakker.example"])
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             run("bedankt-website", "--node", NODE, "--site", "elders.example")
+
+
+
+class Languages(unittest.TestCase):
+    def test_every_language_has_all_the_words_of_nl(self) -> None:
+        nl = gm.lang_of("nl")
+        for code in gm.languages():
+            words = gm.lang_of(code)
+            self.assertEqual(set(words), set(nl), code)
+            self.assertEqual(len(words["months"]), 12, code)
+            self.assertTrue(gm.templates(code), code)
+
+    def test_a_second_language_is_a_folder(self) -> None:
+        real = gm.TEMPLATES
+        with TemporaryDirectory() as d:
+            gm.TEMPLATES = Path(d)
+            try:
+                shutil.copytree(real / "nl", Path(d) / "nl")
+                (Path(d) / "en").mkdir()
+                (Path(d) / "en" / "lang.json").write_text(json.dumps({
+                    **gm.lang_of("nl"), "name": "English", "subject": "Subject", "recipient": "{name} webmaster",
+                    "months": ["January", "February", "March", "April", "May", "June", "July", "August",
+                               "September", "October", "November", "December"],
+                    "date": "{month} {day}, {year}", "robots_too": ", robots.txt too"}))
+                (Path(d) / "en" / "blocked.md").write_text(
+                    "---\nsubject: {{ site_url }} blocks us\n---\nDear {{ recipient }}, on {{ last_crawl }}: {{ observed }}.\n")
+                code, out, _ = run("blocked", "--lang", "en", "--node", NODE, "--site", "bakker.example")
+                self.assertEqual(code, 0)
+                self.assertEqual(out, "Subject: https://bakker.example/ blocks us\n\n"
+                                      "Dear Bakker webmaster, on December 4, 2026: HTTP 403.\n")
+                _, out, _ = run("blocked", "--lang", "en", "--node", NODE, "--site", "vught.example", "--html")
+                self.assertIn('<html lang="en">', out)
+                self.assertIn("HTTP 403, robots.txt too", out)
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    run("bedankt-website", "--lang", "en", "--node", NODE, "--site", "bakker.example")
+            finally:
+                gm.TEMPLATES = real
 
 
 if __name__ == "__main__":

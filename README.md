@@ -1,8 +1,8 @@
 # geofed-mail
 
-Mail templates for the operator of a [geofed](https://github.com/geofed-nl/geofed) crawl node, in Dutch, and a script that fills them in with what the node knows.
+Mail templates for the operator of a [geofed](https://github.com/geofed-nl/geofed) crawl node, and a script that fills them in with what the node knows. Dutch for now; other languages are a folder each (see [Languages](#languages)).
 
-| Template | For |
+| Template (`nl`) | For |
 |---|---|
 | `bedankt-website` | a website that lets the crawler in: thanks, what geofed is and does with the site, how to check, correct or opt out |
 | `gemeente-geblokkeerd` | a municipality whose website refuses the crawler (a 403 or a bot check such as Cloudflare): why it matters, how the crawler behaves, and an appendix for their web supplier on how to let it in |
@@ -23,7 +23,7 @@ python geofed_mail.py gemeente-geblokkeerd --node https://vught.noord-brabant.ge
     --to info@vught.nl --eml vught.eml
 ```
 
-`--site` takes the website's address with or without `www.`, `https://` or a path. It must be on the node's crawl list.
+`--lang en` picks another language (default `nl`). `--site` takes the website's address with or without `www.`, `https://` or a path. It must be on the node's crawl list.
 
 The script reads only the node's public pages:
 
@@ -51,11 +51,11 @@ It sends nothing. The `.eml` is a draft (`X-Unsent: 1`): Outlook opens it ready 
 
 ## Templates
 
-Markdown files in `templates/`, with the subject in front matter:
+Markdown files in `templates/<lang>/`, with the subject in front matter:
 
 ```
 ---
-onderwerp: {{ site_name }} is nu vindbaar in de lokale zoekmachine voor {{ municipality }}
+subject: {{ site_name }} is nu vindbaar in de lokale zoekmachine voor {{ municipality }}
 ---
 Beste {{ recipient }},
 ...
@@ -65,6 +65,20 @@ Beste {{ recipient }},
 Use `**bold**`, `[text](url)`, `` `code` ``, lists, tables, `---` and indented blocks, which become `<pre>` in the HTML version. A new `.md` file there is a new template right away.
 
 Never work around a block yourself: the crawler only visits again once the website allows it.
+
+## Languages
+
+Each language is a folder: `templates/nl/`, `templates/en/`, and so on. It holds the templates in that language, which may have their own names, and a `lang.json` with the words the script puts in a mail itself:
+
+| Key | Example (`nl`) |
+|---|---|
+| `name` | `Nederlands` |
+| `subject` | `Onderwerp`, the label before the subject on screen |
+| `recipient` | `beheerder van {name}`, the default salutation |
+| `months`, `date` | the 12 month names and `{day} {month} {year}`, for `last_crawl` |
+| `cloudflare`, `robots_too` | how `observed` says what the website answered |
+
+To add a language, copy `templates/nl/` to `templates/<code>/` and translate it. The tests check that every `lang.json` has the same keys as the Dutch one. Keep the same `{{ values }}`, since they are filled in the same way in every language.
 
 ## Tests
 

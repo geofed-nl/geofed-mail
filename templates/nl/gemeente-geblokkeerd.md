@@ -1,5 +1,5 @@
 ---
-onderwerp: Verzoek: website gemeente {{ municipality }} toegankelijk maken voor de lokale zoekmachine geofed
+subject: Verzoek: website gemeente {{ municipality }} toegankelijk maken voor de lokale zoekmachine geofed
 ---
 Geachte heer/mevrouw,
 
