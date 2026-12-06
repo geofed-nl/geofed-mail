@@ -283,8 +283,8 @@ def to_html(md: str, code: str = DEFAULT_LANG) -> str:
         k = kind(lines)
         if k == "code":
             indent = min(len(line) - len(line.lstrip()) for line in lines if line.strip())
-            code = html.escape("\n".join(line[indent:] for line in lines), quote=False)
-            out.append(f'<pre style="margin-left:1.5em">{code}</pre>')
+            pre = html.escape("\n".join(line[indent:] for line in lines), quote=False)
+            out.append(f'<pre style="margin-left:1.5em">{pre}</pre>')
         elif k == "hr":
             out.append("<hr>")
         elif k == "table":
