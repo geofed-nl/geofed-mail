@@ -15,7 +15,7 @@ De gemeente publiceert veel informatie die inwoners juist lokaal zoeken: afvalin
 
 **Wat is geofed?**
 
-geofed is geen commerciële zoekmachine, maar een netwerk van kleine zoekmachines dat de kaart van Nederland volgt. Elke gemeente kan een eigen node hebben; die van {{ municipality }} wordt beheerd door {{ owner }}. Provincie- en landelijke nodes bewaren zelf niets: zij vragen bij elke zoekopdracht de gemeenten eronder om antwoord. Er is geen centrale opslag en er zijn geen advertenties. Van bezoekers bewaren we niets, ook geen IP-adressen. De software is openbaar en vrij te gebruiken (EUPL).
+geofed is geen commerciële zoekmachine, maar een netwerk van kleine zoekmachines. In elke gemeente kan een eigen lokaal beheerde node draaien; die van {{ municipality }} wordt beheerd door {{ owner }}. Provincie- en landelijke nodes bewaren zelf niets: zij vragen bij elke zoekopdracht de gemeentelijke node eronder om antwoord. Er is geen centrale opslag en er zijn geen advertenties. Van bezoekers bewaren we niets, ook geen IP-adressen. De software is openbaar en vrij te gebruiken (EUPL).
 
 **Hoe de crawler zich gedraagt**
 
