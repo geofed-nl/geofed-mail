@@ -9,7 +9,7 @@ Mail templates for the operator of a [geofed](https://github.com/geofed-nl/geofe
 
 ## Use
 
-Python 3.9 or newer, nothing to install.
+Python 3.10 or newer, nothing to install.
 
 ```bash
 # the websites on your node's crawl list, or only those whose last crawl failed
